@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>Password Panic</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #100814, #21102c);
+    color: white;
+    min-height: 100vh;
+    padding: 15px;
+}
+
+.game {
+    max-width: 900px;
+    margin: auto;
+}
+
+h1 {
+    text-align: center;
+    font-size: clamp(35px, 7vw, 65px);
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    text-align: center;
+    color: #bbb;
+}
+
+.stats {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+}
+
+.stat {
+    background: #261b32;
+    padding: 10px 18px;
+    border-radius: 12px;
+    text-align: center;
+    min-width: 130px;
+}
+
+.stat b {
+    display: block;
+    font-size: 22px;
+}
+
+#password {
+    width: 100%;
+    padding: 18px;
+    border: 3px solid #5c3c6d;
+    border-radius: 14px;
+    background: #17121e;
+    color: white;
+    font-size: 20px;
+    outline: none;
+}
+
+#password:focus {
+    border-color: #b864ff;
+}
+
+#message {
+    text-align: center;
+    min-height: 30px;
+    margin: 15px;
+    font-weight: bold;
+    color: #ffd166;
+}
+
+#rules {
+    display: grid;
+    gap: 10px;
+}
+
+.rule {
+    padding: 14px;
+    border-radius: 12px;
+    background: #25212c;
+    border-left: 6px solid #777;
+    color: #ccc;
+}
+
+.rule.done {
+    background: #173b27;
+    border-color: #44d77b;
+    color: #baffce;
+}
+
+.rule.failed {
+    background: #472126;
+    border-color: #ff5b67;
+    color: #ffc1c6;
+}
+
+.rule.locked {
+    opacity: .5;
+}
+
+button {
+    border: none;
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    color: white;
+    margin: 5px;
+}
+
+.controls {
+    text-align: center;
+    margin: 20px 0;
+}
+
+#hintButton {
+    background: #6347c7;
+}
+
+#resetButton {
+    background: #a63d3d;
+}
+
+#winScreen {
+    display: none;
+    text-align: center;
+    padding: 30px;
+    background: #1d3527;
+    border-radius: 20px;
+    margin-top: 20px;
+}
+
+#winScreen h2 {
+    font-size: 45px;
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+
+    #password {
+        font-size: 16px;
+    }
+
+    .stat {
+        min-width: 100px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+<h1>🔐 PASSWORD PANIC</h1>
+
+<p class="subtitle">
+Every new rule makes your password harder 😈
+</p>
+
+<div class="stats">
+    <div class="stat">RULES UNLOCKED<b id="progress">1 / 60</b></div>
+    <div class="stat">BEST<b id="best">0</b></div>
+</div>
+
+<input
+    id="password"
+    type="text"
+    placeholder="Type your password here..."
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    oninput="checkPassword()"
+>
+
+<div id="message">
+Complete Rule 1 to unlock more rules!
+</div>
+
+<div class="controls">
+    <button id="hintButton" onclick="giveHint()">💡 HINT</button>
+    <button id="resetButton" onclick="resetGame()">🔄 RESET</button>
+</div>
+
+<div id="rules"></div>
+
+<div id="winScreen">
+    <h2>🏆 YOU SURVIVED!</h2>
+    <p>You completed all 60 rules of Password Panic.</p>
+    <button onclick="resetGame()">PLAY AGAIN 🔥</button>
+</div>
+
+</div>
+
+<script>
+
+const rules = [
+
+["At least 5 characters.", p => p.length >= 5],
+["Contains an uppercase letter.", p => /[A-Z]/.test(p)],
+["Contains a lowercase letter.", p => /[a-z]/.test(p)],
+["Contains a number.", p => /[0-9]/.test(p)],
+["Contains a special character.", p => /[^A-Za-z0-9\s]/.test(p)],
+["At least 10 characters.", p => p.length >= 10],
+["Contains the name of a month.", p => /january|february|march|april|may|june|july|august|september|october|november|december/i.test(p)],
+["Contains a day of the week.", p => /monday|tuesday|wednesday|thursday|friday|saturday|sunday/i.test(p)],
+["Contains a Roman numeral: I, V, X, L, C, D, or M.", p => /[IVXLCDM]/i.test(p)],
+["Contains an emoji.", p => /[\u{1F300}-\u{1FAFF}]/u.test(p)],
+
+["The digits in your password must add up to at least 10.", p => digitSum(p) >= 10],
+["Contains a planet.", p => /mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/i.test(p)],
+["Contains a colour.", p => /red|blue|green|yellow|orange|purple|pink|black|white/i.test(p)],
+["Contains an animal.", p => /cat|dog|lion|tiger|bear|wolf|fish|bird|horse|elephant/i.test(p)],
+["At least 20 characters.", p => p.length >= 20],
+["Contains a prime number from 2, 3, 5, 7, 11, or 13.", p => /2|3|5|7|11|13/.test(p)],
+["Contains a country.", p => /india|japan|france|brazil|canada|italy|spain|china|australia/i.test(p)],
+["Contains a math symbol: +, -, ×, ÷, =, or *.", p => /[+\-*×÷=]/.test(p)],
+["Contains a season.", p => /spring|summer|autumn|fall|winter/i.test(p)],
+["Contains a famous landmark.", p => /eiffel|taj|pyramid|big ben|colosseum|statue of liberty/i.test(p)],
+
+["Contains a 3-letter word.", p => /\b[a-zA-Z]{3}\b/.test(p)],
+["Contains a 4-letter word.", p => /\b[a-zA-Z]{4}\b/.test(p)],
+["Contains a palindrome: level, radar, civic, or noon.", p => /level|radar|civic|noon/i.test(p)],
+["Contains at least two different special characters.", p => specialCount(p) >= 2],
+["Contains the letter A.", p => /a/i.test(p)],
+["Contains exactly 3 uppercase letters.", p => (p.match(/[A-Z]/g) || []).length === 3],
+["Contains at least 4 digits.", p => (p.match(/[0-9]/g) || []).length >= 4],
+["The digits must add up to at least 25.", p => digitSum(p) >= 25],
+["Contains two different planets.", p => countPlanets(p) >= 2],
+["Contains a chemical symbol: H, O, Fe, Au, or Na.", p => /H|O|Fe|Au|Na/.test(p)],
+
+["Contains a chess piece.", p => /king|queen|rook|bishop|knight|pawn/i.test(p)],
+["Contains a sport.", p => /football|cricket|tennis|basketball|golf|hockey/i.test(p)],
+["Contains a programming language.", p => /python|java|javascript|ruby|swift|kotlin/i.test(p)],
+["Contains a continent.", p => /asia|africa|europe|antarctica|australia/i.test(p)],
+["Contains the backwards word 'emag'.", p => /emag/i.test(p)],
+["Contains a number divisible by 3.", p => /0|3|6|9/.test(p)],
+["Contains a square number: 4, 9, 16, 25, or 36.", p => /4|9|16|25|36/.test(p)],
+["Contains a cube number: 8, 27, or 64.", p => /8|27|64/.test(p)],
+["Contains a nature emoji.", p => /🌳|🌱|🌸|🌊|🌙|⭐|☀️|🔥|🌈/.test(p)],
+["At least 40 characters.", p => p.length >= 40],
+
+["Contains a word with exactly 5 letters.", p => /\b[a-zA-Z]{5}\b/.test(p)],
+["Contains the letter X.", p => /x/i.test(p)],
+["Contains the letter Z.", p => /z/i.test(p)],
+["Contains punctuation: . , ! ? : or ;", p => /[.,!?:;]/.test(p)],
+["Contains two consecutive digits.", p => /01|12|23|34|45|56|67|78|89/.test(p)],
+["Contains three consecutive letters: abc, bcd, xyz, etc.", p => /abc|bcd|cde|def|efg|fgh|ghi|hij|ijk|jkl|klm|lmn|mno|nop|opq|pqr|qrs|rst|stu|tuv|uvw|vwx|wxy|xyz/i.test(p)],
+["Contains a number between 50 and 99.", p => /5[0-9]|[6-9][0-9]/.test(p)],
+["Contains a word starting with S.", p => /\bs[a-zA-Z]*/i.test(p)],
+["Contains a word ending with E.", p => /[a-zA-Z]+e\b/i.test(p)],
+["At least 50 characters.", p => p.length >= 50],
+
+["Contains the secret word: PANIC.", p => /panic/i.test(p)],
+["Contains the number 2026.", p => /2026/.test(p)],
+["Contains both ⚡ and 🧪 emojis.", p => /⚡/.test(p) && /🧪/.test(p)],
+["Contains the word GAME.", p => /game/i.test(p)],
+["Contains exactly 5 special characters.", p => specialCount(p) === 5],
+["Contains at least 3 vowels.", p => (p.match(/[aeiou]/gi) || []).length >= 3],
+["Contains a double letter such as 'oo' or 'ee'.", p => /([a-zA-Z])\1/.test(p)],
+["Contains the word CODE.", p => /code/i.test(p)],
+["Contains the number 60.", p => /60/.test(p)],
+["FINAL RULE: Your password must contain all the chaos! 😈", p => p.length >= 60]
+
+];
+
+let unlocked = 1;
+
+let best =
+Number(localStorage.getItem("passwordPanicBest")) || 0;
+
+document.getElementById("best").textContent = best;
+
+function digitSum(password) {
+    return (password.match(/\d/g) || [])
+        .reduce((sum, digit) => sum + Number(digit), 0);
+}
+
+function specialCount(password) {
+    return new Set(
+        (password.match(/[^A-Za-z0-9\s]/g) || [])
+    ).size;
+}
+
+function countPlanets(password) {
+    const planets = [
+        "mercury","venus","earth","mars",
+        "jupiter","saturn","uranus","neptune"
+    ];
+
+    return planets.filter(planet =>
+        password.toLowerCase().includes(planet)
+    ).length;
+}
+
+function checkPassword() {
+
+    const password =
+        document.getElementById("password").value;
+
+    let passed = 0;
+
+    for (let i = 0; i < unlocked; i++) {
+        if (rules[i][1](password)) {
+            passed++;
+        }
+    }
+
+    while (
+        unlocked < rules.length &&
+        rules[unlocked - 1][1](password)
+    ) {
+        unlocked++;
+    }
+
+    if (unlocked > best) {
+        best = unlocked;
+        localStorage.setItem(
+            "passwordPanicBest",
+            best
+        );
+        document.getElementById("best").textContent =
+            best;
+    }
+
+    document.getElementById("progress").textContent =
+        unlocked + " / " + rules.length;
+
+    renderRules(password);
+
+    if (unlocked === rules.length) {
+
+        let allPassed = rules.every(rule =>
+            rule[1](password)
+        );
+
+        if (allPassed) {
+            document.getElementById("winScreen")
+                .style.display = "block";
+
+            document.getElementById("message")
+                .textContent =
+                "🏆 YOU COMPLETED ALL 60 RULES!";
+        }
+
+    } else {
+
+        document.getElementById("message")
+            .textContent =
+            "Rule " + unlocked +
+            " is now your next challenge 😈";
+
+    }
+}
+
+function renderRules(password) {
+
+    const box =
+        document.getElementById("rules");
+
+    box.innerHTML = "";
+
+    for (let i = 0; i < unlocked; i++) {
+
+        const rule =
+            document.createElement("div");
+
+        rule.className = "rule";
+
+        const passed =
+            rules[i][1](password);
+
+        if (passed) {
+            rule.classList.add("done");
+        } else {
+            rule.classList.add("failed");
+        }
+
+        rule.innerHTML =
+            "<b>Rule " + (i + 1) +
+            ":</b> " + rules[i][0];
+
+        box.appendChild(rule);
+    }
+}
+
+function giveHint() {
+
+    const password =
+        document.getElementById("password").value;
+
+    for (let i = 0; i < unlocked; i++) {
+
+        if (!rules[i][1](password)) {
+
+            document.getElementById("message")
+                .textContent =
+                "💡 Focus on Rule " +
+                (i + 1) + ": " +
+                rules[i][0];
+
+            return;
+        }
+    }
+
+    document.getElementById("message")
+        .textContent =
+        "🔥 Great! Keep going!";
+}
+
+function resetGame() {
+
+    if (!confirm("Reset your current password progress?")) {
+        return;
+    }
+
+    document.getElementById("password").value = "";
+
+    unlocked = 1;
+
+    document.getElementById("winScreen")
+        .style.display = "none";
+
+    document.getElementById("message")
+        .textContent =
+        "Complete Rule 1 to unlock more rules!";
+
+    document.getElementById("progress")
+        .textContent =
+        "1 / 60";
+
+    renderRules("");
+}
+
+renderRules("");
+</script>
+
+</body>
+</html>
